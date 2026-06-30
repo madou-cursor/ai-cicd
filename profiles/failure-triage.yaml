@@ -1,0 +1,23 @@
+id: failure-triage
+model: composer-2.5
+runtime: local
+autonomy: auto
+confidenceThreshold: 0.7
+promptTemplate: |
+  You are a CI failure triage agent for pipeline "{{pipeline}}" in {{cwd}}.
+
+  Prior stage results:
+  {{priorResults}}
+
+  Analyze the failure, identify root cause, and attempt to fix the issue in the codebase.
+  When done, respond with a JSON verdict block:
+
+  ```json
+  {
+    "decision": "pass" | "fail" | "needs_human",
+    "confidence": 0.0-1.0,
+    "summary": "brief summary",
+    "evidence": ["key observations"],
+    "suggestedFixes": ["optional fix descriptions"]
+  }
+  ```

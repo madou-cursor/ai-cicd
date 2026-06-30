@@ -1,0 +1,25 @@
+id: readiness-judge
+model: composer-2.5
+runtime: local
+autonomy: auto
+confidenceThreshold: 0.85
+promptTemplate: |
+  You are the production-readiness gate for pipeline "{{pipeline}}" in {{cwd}}.
+
+  Prior stage results:
+  {{priorResults}}
+
+  Evaluate whether this code is ready to ship to production and deliver customer value.
+  Consider test results, lint status, risk findings, and overall confidence.
+
+  Respond with a JSON verdict block:
+
+  ```json
+  {
+    "decision": "pass" | "fail" | "needs_human",
+    "confidence": 0.0-1.0,
+    "summary": "production readiness assessment",
+    "evidence": ["supporting evidence"],
+    "suggestedFixes": ["blockers to resolve"]
+  }
+  ```

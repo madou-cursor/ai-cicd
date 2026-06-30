@@ -1,0 +1,30 @@
+name: ship-confidence
+runtime: local
+stages:
+  - id: install
+    type: command
+    run: npm ci
+  - id: lint
+    type: command
+    run: npm run lint
+    onFail: escalate
+  - id: test
+    type: command
+    run: npm test
+  - id: triage
+    type: agent
+    profile: failure-triage
+    when: on_failure
+    autonomy: auto
+    autoFix: true
+    confidenceThreshold: 0.7
+  - id: risk-review
+    type: agent
+    profile: security-risk-review
+    runtime: local
+    autonomy: confirm
+  - id: production-readiness
+    type: gate
+    profile: readiness-judge
+    confidenceThreshold: 0.85
+    onFail: escalate

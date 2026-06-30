@@ -1,0 +1,22 @@
+{
+  "name": "ai-cicd",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ai-cicd/core && npm run build -w @ai-cicd/server && npm run build -w @ai-cicd/web",
+    "dev": "concurrently \"npm run dev -w @ai-cicd/server\" \"npm run dev -w @ai-cicd/web\"",
+    "start": "node --env-file=.env packages/server/dist/index.js",
+    "typecheck": "npm run typecheck -w @ai-cicd/core && npm run typecheck -w @ai-cicd/server && npm run typecheck -w @ai-cicd/web",
+    "lint": "npm run typecheck",
+    "test": "npm run build -w @ai-cicd/core && node --test packages/core/dist/parser.test.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
