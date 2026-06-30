@@ -3,6 +3,8 @@ repositories:
     name: ai-cicd (local checkout)
     runtime: local
     path: /Users/madoucoulibaly/Projects/ai-cicd
+    url: https://github.com/madou-cursor/ai-cicd
+    startingRef: main
   - id: ai-cicd-github
     name: madou-cursor/ai-cicd
     runtime: cloud

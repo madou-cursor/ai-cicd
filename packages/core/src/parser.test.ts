@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -114,6 +117,19 @@ repositories:
   });
 
   it("resolves local and cloud repositories", () => {
+    const barePath = mkdtempSync(join(tmpdir(), "ai-cicd-local-"));
+    const bare = resolveRepository(
+      {
+        id: "bare",
+        name: "Bare",
+        runtime: "local",
+        path: barePath,
+      },
+      "/server/root",
+    );
+    assert.equal(bare.cwd, barePath);
+    assert.equal(bare.repos, undefined);
+
     const local = resolveRepository(
       {
         id: "local",
@@ -124,7 +140,23 @@ repositories:
       "/server/root",
     );
     assert.equal(local.cwd, process.cwd());
-    assert.equal(local.repos, undefined);
+    assert.ok(local.repos);
+    assert.match(local.repos![0].url, /github\.com/);
+
+    const localWithUrl = resolveRepository(
+      {
+        id: "local-url",
+        name: "Local URL",
+        runtime: "local",
+        path: barePath,
+        url: "https://github.com/org/repo",
+        startingRef: "develop",
+      },
+      "/server/root",
+    );
+    assert.deepEqual(localWithUrl.repos, [
+      { url: "https://github.com/org/repo", startingRef: "develop" },
+    ]);
 
     const cloud = resolveRepository(
       {

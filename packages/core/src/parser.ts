@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import type {
@@ -10,6 +11,7 @@ import type {
   RepositoryDefinition,
   RepositoriesDocument,
   ResolvedRepository,
+  RepoRef,
 } from "./types.js";
 
 function assertString(value: unknown, field: string): string {
@@ -162,7 +164,15 @@ function parseRepository(raw: unknown, index: number): RepositoryDefinition {
     if (!existsSync(path)) {
       throw new Error(`repositories[${index}].path does not exist: ${path}`);
     }
-    return { id, name, runtime, path };
+    return {
+      id,
+      name,
+      runtime,
+      path,
+      url: typeof repo.url === "string" ? repo.url : undefined,
+      startingRef:
+        typeof repo.startingRef === "string" ? repo.startingRef : undefined,
+    };
   }
 
   const url = assertString(repo.url, `repositories[${index}].url`);
@@ -201,6 +211,68 @@ export function loadRepositoriesFromFile(filePath: string): RepositoriesDocument
   return parseRepositoriesYaml(readFileSync(filePath, "utf-8"));
 }
 
+function normalizeGitRemoteUrl(remote: string): string {
+  const sshMatch = remote.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
+  if (sshMatch) {
+    return `https://${sshMatch[1]}/${sshMatch[2]}`;
+  }
+  const sshUrlMatch = remote.match(/^ssh:\/\/git@([^/]+)\/(.+?)(?:\.git)?$/);
+  if (sshUrlMatch) {
+    return `https://${sshUrlMatch[1]}/${sshUrlMatch[2]}`;
+  }
+  return remote.replace(/\.git$/, "");
+}
+
+function detectGitRepoRef(repoPath: string): RepoRef | null {
+  try {
+    const remote = execSync("git remote get-url origin", {
+      cwd: repoPath,
+      encoding: "utf-8",
+      stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+    if (!remote) return null;
+
+    let startingRef = "main";
+    try {
+      startingRef = execSync("git rev-parse --abbrev-ref HEAD", {
+        cwd: repoPath,
+        encoding: "utf-8",
+        stdio: ["pipe", "pipe", "pipe"],
+      }).trim();
+    } catch {
+      // keep default branch
+    }
+
+    return {
+      url: normalizeGitRemoteUrl(remote),
+      startingRef,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function resolveLocalRepos(repository: RepositoryDefinition): RepoRef[] | undefined {
+  if (repository.url) {
+    return [
+      {
+        url: repository.url,
+        startingRef: repository.startingRef ?? "main",
+      },
+    ];
+  }
+
+  if (!repository.path) return undefined;
+
+  const detected = detectGitRepoRef(repository.path);
+  if (!detected) return undefined;
+
+  if (repository.startingRef) {
+    detected.startingRef = repository.startingRef;
+  }
+  return [detected];
+}
+
 export function resolveRepository(
   repository: RepositoryDefinition,
   serverRoot: string,
@@ -209,8 +281,10 @@ export function resolveRepository(
     if (!repository.path) {
       throw new Error(`Local repository ${repository.id} is missing path`);
     }
+    const repos = resolveLocalRepos(repository);
     return {
       cwd: repository.path,
+      ...(repos ? { repos } : {}),
       repository,
     };
   }
