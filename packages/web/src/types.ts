@@ -41,12 +41,28 @@ export interface StageResult {
   logs: LogEntry[];
 }
 
+export interface PipelineInfo {
+  name: string;
+  file: string;
+  runtime: "local" | "cloud";
+}
+
+export interface RepositoryInfo {
+  id: string;
+  name: string;
+  runtime: "local" | "cloud";
+  path?: string;
+  url?: string;
+  startingRef?: string;
+}
+
 export interface RunState {
   id: string;
   pipelineName: string;
   status: RunStatus;
   cwd: string;
   runtime: "local" | "cloud";
+  repos?: Array<{ url: string; startingRef?: string }>;
   stages: StageResult[];
   currentStageIndex: number;
   productionReadinessScore?: number;
@@ -57,11 +73,6 @@ export interface RunState {
     verdict: Verdict;
     message: string;
   };
-}
-
-export interface PipelineInfo {
-  name: string;
-  file: string;
 }
 
 export type OrchestratorEvent =
