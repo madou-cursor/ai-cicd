@@ -10,7 +10,7 @@
     "start": "node --env-file=.env packages/server/dist/index.js",
     "typecheck": "npm run typecheck -w @ai-cicd/core && npm run typecheck -w @ai-cicd/server && npm run typecheck -w @ai-cicd/web",
     "lint": "npm run typecheck",
-    "test": "npm run build -w @ai-cicd/core && node --test packages/core/dist/parser.test.js"
+    "test": "npm run build -w @ai-cicd/core && npm run build -w @ai-cicd/server && node --test packages/core/dist/parser.test.js packages/server/dist/db.test.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

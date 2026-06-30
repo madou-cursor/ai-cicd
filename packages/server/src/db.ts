@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type {
   OrchestratorEvent,
+  RepoRef,
   RunState,
   StageResult,
   Verdict,
@@ -25,6 +26,7 @@ export class RunStore {
         status TEXT NOT NULL,
         cwd TEXT NOT NULL,
         runtime TEXT NOT NULL,
+        repos TEXT,
         current_stage_index INTEGER NOT NULL DEFAULT 0,
         production_readiness_score REAL,
         has_prior_failure INTEGER NOT NULL DEFAULT 0,
@@ -58,15 +60,27 @@ export class RunStore {
         FOREIGN KEY (run_id) REFERENCES runs(id)
       );
     `);
+
+    // Idempotent column upgrade for databases created before the `repos`
+    // column existed. SQLite throws `duplicate column name` if it already
+    // exists, which we swallow.
+    try {
+      this.db.exec(`ALTER TABLE runs ADD COLUMN repos TEXT`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/duplicate column name/i.test(message)) {
+        throw err;
+      }
+    }
   }
 
   saveRun(state: RunState): void {
     const insert = this.db.prepare(`
       INSERT OR REPLACE INTO runs (
-        id, pipeline_name, status, cwd, runtime, current_stage_index,
+        id, pipeline_name, status, cwd, runtime, repos, current_stage_index,
         production_readiness_score, has_prior_failure, pending_approval,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     insert.run(
@@ -75,6 +89,7 @@ export class RunStore {
       state.status,
       state.cwd,
       state.runtime,
+      state.repos ? JSON.stringify(state.repos) : null,
       state.currentStageIndex,
       state.productionReadinessScore ?? null,
       state.hasPriorFailure ? 1 : 0,
@@ -124,6 +139,9 @@ export class RunStore {
       status: row.status as RunState["status"],
       cwd: String(row.cwd),
       runtime: row.runtime as RunState["runtime"],
+      repos: row.repos
+        ? (JSON.parse(String(row.repos)) as RepoRef[])
+        : undefined,
       currentStageIndex: Number(row.current_stage_index),
       productionReadinessScore:
         row.production_readiness_score !== null
