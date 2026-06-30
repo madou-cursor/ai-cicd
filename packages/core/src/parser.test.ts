@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parsePipelineYaml, parseProfileYaml } from "./parser.js";
+import {
+  parsePipelineYaml,
+  parseProfileYaml,
+  parseRepositoriesYaml,
+  resolveRepository,
+  pipelineHasCommandStages,
+} from "./parser.js";
 import { parseVerdictFromText, verdictFromExitCode } from "./verdict.js";
 import { evaluatePolicy } from "./policy.js";
 
@@ -69,5 +75,82 @@ promptTemplate: "Do something"
 model: composer-2.5
 `);
     assert.equal(profile.id, "my-profile");
+  });
+});
+
+describe("repositories parser", () => {
+  it("parses local and cloud repositories", () => {
+    const doc = parseRepositoriesYaml(`
+repositories:
+  - id: local-repo
+    name: Local
+    runtime: local
+    path: ${process.cwd()}
+  - id: cloud-repo
+    name: Cloud
+    runtime: cloud
+    url: https://github.com/org/repo
+    startingRef: main
+`);
+    assert.equal(doc.repositories.length, 2);
+    assert.equal(doc.repositories[0].runtime, "local");
+    assert.equal(doc.repositories[1].url, "https://github.com/org/repo");
+  });
+
+  it("rejects duplicate repository ids", () => {
+    assert.throws(() =>
+      parseRepositoriesYaml(`
+repositories:
+  - id: dup
+    name: One
+    runtime: local
+    path: ${process.cwd()}
+  - id: dup
+    name: Two
+    runtime: cloud
+    url: https://github.com/org/repo
+`),
+    );
+  });
+
+  it("resolves local and cloud repositories", () => {
+    const local = resolveRepository(
+      {
+        id: "local",
+        name: "Local",
+        runtime: "local",
+        path: process.cwd(),
+      },
+      "/server/root",
+    );
+    assert.equal(local.cwd, process.cwd());
+    assert.equal(local.repos, undefined);
+
+    const cloud = resolveRepository(
+      {
+        id: "cloud",
+        name: "Cloud",
+        runtime: "cloud",
+        url: "https://github.com/org/repo",
+        startingRef: "develop",
+      },
+      "/server/root",
+    );
+    assert.equal(cloud.cwd, "/server/root");
+    assert.deepEqual(cloud.repos, [
+      { url: "https://github.com/org/repo", startingRef: "develop" },
+    ]);
+  });
+
+  it("detects command stages in pipelines", () => {
+    const pipeline = parsePipelineYaml(`
+name: test
+runtime: local
+stages:
+  - id: build
+    type: command
+    run: npm test
+`);
+    assert.equal(pipelineHasCommandStages(pipeline), true);
   });
 });

@@ -21,7 +21,7 @@ stages:
   - id: risk-review
     type: agent
     profile: security-risk-review
-    runtime: local
+    runtime: cloud
     autonomy: confirm
   - id: production-readiness
     type: gate

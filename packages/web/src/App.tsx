@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type {
   OrchestratorEvent,
   PipelineInfo,
+  RepositoryInfo,
   RunState,
   StageResult,
 } from "./types";
@@ -11,10 +12,49 @@ const API = "/api";
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error((err as { message?: string }).message ?? res.statusText);
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((err as { error?: string }).error ?? res.statusText);
   }
   return res.json() as Promise<T>;
+}
+
+function formatRepositoryLabel(repo: RepositoryInfo): string {
+  if (repo.runtime === "local" && repo.path) {
+    return `${repo.name} (${repo.path})`;
+  }
+  if (repo.url) {
+    return `${repo.name} (${repo.startingRef ?? "main"})`;
+  }
+  return repo.name;
+}
+
+function formatRunRepository(run: RunState): string {
+  if (run.repos?.[0]?.url) {
+    const ref = run.repos[0].startingRef ?? "main";
+    return `${run.repos[0].url} @ ${ref}`;
+  }
+  return run.cwd;
+}
+
+function sortRepositoriesForPipeline(
+  repos: RepositoryInfo[],
+  pipeline: PipelineInfo | undefined,
+): RepositoryInfo[] {
+  if (!pipeline) return repos;
+  const local = repos.filter((r) => r.runtime === "local");
+  const cloud = repos.filter((r) => r.runtime === "cloud");
+  if (pipeline.runtime === "cloud") {
+    return [...cloud, ...local];
+  }
+  return [...local, ...cloud];
+}
+
+function defaultRepositoryId(
+  repos: RepositoryInfo[],
+  pipeline: PipelineInfo | undefined,
+): string | null {
+  const sorted = sortRepositoriesForPipeline(repos, pipeline);
+  return sorted[0]?.id ?? null;
 }
 
 function statusClass(status: string): string {
@@ -115,12 +155,20 @@ function PipelineDAG({
 
 export default function App() {
   const [pipelines, setPipelines] = useState<PipelineInfo[]>([]);
+  const [repositories, setRepositories] = useState<RepositoryInfo[]>([]);
   const [runs, setRuns] = useState<RunState[]>([]);
   const [activeRun, setActiveRun] = useState<RunState | null>(null);
   const [selectedPipeline, setSelectedPipeline] = useState<string | null>(null);
+  const [selectedRepositoryId, setSelectedRepositoryId] = useState<string | null>(null);
   const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedPipelineInfo = pipelines.find((p) => p.file === selectedPipeline);
+  const visibleRepositories = sortRepositoriesForPipeline(
+    repositories,
+    selectedPipelineInfo,
+  );
 
   const loadPipelines = useCallback(async () => {
     const data = await fetchJson<PipelineInfo[]>(`${API}/pipelines`);
@@ -129,6 +177,11 @@ export default function App() {
       setSelectedPipeline(data[0].file);
     }
   }, [selectedPipeline]);
+
+  const loadRepositories = useCallback(async () => {
+    const data = await fetchJson<RepositoryInfo[]>(`${API}/repositories`);
+    setRepositories(data);
+  }, []);
 
   const loadRuns = useCallback(async () => {
     const data = await fetchJson<RunState[]>(`${API}/runs`);
@@ -145,8 +198,28 @@ export default function App() {
 
   useEffect(() => {
     loadPipelines().catch((e) => setError(String(e)));
+    loadRepositories().catch((e) => setError(String(e)));
     loadRuns().catch((e) => setError(String(e)));
-  }, [loadPipelines, loadRuns]);
+  }, [loadPipelines, loadRepositories, loadRuns]);
+
+  useEffect(() => {
+    if (repositories.length === 0) return;
+    const nextId = defaultRepositoryId(repositories, selectedPipelineInfo);
+    if (!nextId) return;
+    const current = repositories.find((r) => r.id === selectedRepositoryId);
+    const stillValid =
+      current &&
+      visibleRepositories.some((r) => r.id === current.id);
+    if (!selectedRepositoryId || !stillValid) {
+      setSelectedRepositoryId(nextId);
+    }
+  }, [
+    repositories,
+    selectedPipeline,
+    selectedPipelineInfo,
+    selectedRepositoryId,
+    visibleRepositories,
+  ]);
 
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -185,14 +258,17 @@ export default function App() {
   }, [activeRun?.id, loadRun, loadRuns]);
 
   const startRun = async () => {
-    if (!selectedPipeline) return;
+    if (!selectedPipeline || !selectedRepositoryId) return;
     setLoading(true);
     setError(null);
     try {
       const run = await fetchJson<RunState>(`${API}/runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pipelineFile: selectedPipeline }),
+        body: JSON.stringify({
+          pipelineFile: selectedPipeline,
+          repositoryId: selectedRepositoryId,
+        }),
       });
       setActiveRun(run);
       setSelectedStageId(run.stages[0]?.stageId ?? null);
@@ -225,7 +301,7 @@ export default function App() {
         <button
           className="btn btn-primary"
           onClick={startRun}
-          disabled={loading || !selectedPipeline}
+          disabled={loading || !selectedPipeline || !selectedRepositoryId}
         >
           {loading ? "Starting…" : "Run Pipeline"}
         </button>
@@ -246,6 +322,29 @@ export default function App() {
                 </li>
               ))}
             </ul>
+          </div>
+
+          <div className="card">
+            <h2>Repository</h2>
+            <ul className="pipeline-list">
+              {visibleRepositories.map((repo) => (
+                <li
+                  key={repo.id}
+                  className={`pipeline-item repository-item ${selectedRepositoryId === repo.id ? "active" : ""}`}
+                  onClick={() => setSelectedRepositoryId(repo.id)}
+                >
+                  <div>{formatRepositoryLabel(repo)}</div>
+                  <span className={`status-badge status-${repo.runtime === "local" ? "passed" : "running"}`}>
+                    {repo.runtime}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {selectedPipelineInfo?.runtime === "local" && (
+              <p className="meta repository-hint">
+                Pipelines with command stages require a local repository checkout.
+              </p>
+            )}
           </div>
 
           <div className="card">
@@ -277,7 +376,7 @@ export default function App() {
 
           {!activeRun ? (
             <div className="empty-state">
-              <p>Select a pipeline and click Run Pipeline to start.</p>
+              <p>Select a pipeline, repository, and click Run Pipeline to start.</p>
             </div>
           ) : (
             <>
@@ -291,6 +390,7 @@ export default function App() {
                         {activeRun.status}
                       </span>
                     </p>
+                    <p className="meta">Repository: {formatRunRepository(activeRun)}</p>
                   </div>
                   {activeRun.productionReadinessScore !== undefined && (
                     <div style={{ textAlign: "right" }}>

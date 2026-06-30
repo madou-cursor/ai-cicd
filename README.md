@@ -28,11 +28,12 @@ Open http://localhost:3847 (production build serves the dashboard from the serve
 ## Architecture
 
 ```
-pipelines/*.yaml     →  Pipeline definitions (customizable stages)
-profiles/*.yaml      →  Stage profiles (agent prompts + policies)
-packages/core        →  Orchestrator, SDK runners, gate engine
-packages/server      →  Fastify API + WebSocket + SQLite
-packages/web         →  React dashboard (live pipeline view)
+pipelines/*.yaml       →  Pipeline definitions (customizable stages)
+profiles/*.yaml        →  Stage profiles (agent prompts + policies)
+repositories.yaml      →  Curated repository registry for pipeline runs
+packages/core          →  Orchestrator, SDK runners, gate engine
+packages/server        →  Fastify API + WebSocket + SQLite
+packages/web           →  React dashboard (live pipeline view)
 ```
 
 ### Stage types
@@ -56,12 +57,36 @@ After each stage, the gate engine evaluates the verdict:
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/pipelines` | List available pipelines |
+| `GET` | `/api/pipelines` | List available pipelines (includes `runtime`) |
+| `GET` | `/api/repositories` | List repositories from `repositories.yaml` |
 | `GET` | `/api/runs` | List recent runs |
 | `GET` | `/api/runs/:id` | Get run state |
-| `POST` | `/api/runs` | Start a run `{ pipelineFile, cwd? }` |
+| `POST` | `/api/runs` | Start a run `{ pipelineFile, repositoryId }` |
 | `POST` | `/api/runs/:id/approvals/:stageId` | Approve/reject `{ approved, comment? }` |
 | `WS` | `/ws` | Live orchestrator events |
+
+## Repositories
+
+Register repositories in [`repositories.yaml`](repositories.yaml):
+
+```yaml
+repositories:
+  - id: ai-cicd-local
+    name: ai-cicd (local checkout)
+    runtime: local
+    path: /path/to/checkout
+  - id: ai-cicd-github
+    name: madou-cursor/ai-cicd
+    runtime: cloud
+    url: https://github.com/madou-cursor/ai-cicd
+    startingRef: main
+```
+
+- **local** repositories set the working directory for `command` and local agent stages.
+- **cloud** repositories provide `repos[]` to cloud agent stages via the Cursor SDK.
+- Pipelines with `command` stages require a **local** repository (cloud-only repos are rejected).
+
+Select a repository in the dashboard before clicking **Run Pipeline**.
 
 ## Example pipeline
 

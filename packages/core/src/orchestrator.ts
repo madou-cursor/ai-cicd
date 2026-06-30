@@ -10,6 +10,7 @@ import type {
   StageProfile,
   StageResult,
   Verdict,
+  RepoRef,
 } from "./types.js";
 import type { EventEmitter } from "./events.js";
 import { evaluatePolicy, computeProductionReadinessScore } from "./policy.js";
@@ -26,6 +27,7 @@ export interface OrchestratorOptions {
   cwd: string;
   apiKey: string;
   profilesDir: string;
+  repos?: RepoRef[];
   emit: EventEmitter;
 }
 
@@ -36,6 +38,7 @@ export class Orchestrator {
   private readonly cwd: string;
   private readonly apiKey: string;
   private readonly profilesDir: string;
+  private readonly repos?: RepoRef[];
   private readonly emit: EventEmitter;
   private readonly profiles = new Map<string, StageProfile>();
   private approvalResolvers = new Map<string, ApprovalResolver>();
@@ -47,6 +50,7 @@ export class Orchestrator {
     this.cwd = options.cwd;
     this.apiKey = options.apiKey;
     this.profilesDir = options.profilesDir;
+    this.repos = options.repos;
     this.emit = options.emit;
     this.loadProfiles();
   }
@@ -84,7 +88,7 @@ export class Orchestrator {
       runId,
       cwd: this.cwd,
       runtime: this.pipeline.runtime,
-      repos: this.pipeline.repos,
+      repos: this.repos ?? this.pipeline.repos,
       apiKey: this.apiKey,
       pipelineName: this.pipeline.name,
       stageResults: this.runState.stages.filter((s) => s.status !== "pending"),
@@ -158,7 +162,7 @@ export class Orchestrator {
       status: "running",
       cwd: this.cwd,
       runtime: this.pipeline.runtime,
-      repos: this.pipeline.repos,
+      repos: this.repos ?? this.pipeline.repos,
       stages: this.pipeline.stages.map((s) => ({
         stageId: s.id,
         status: "pending",

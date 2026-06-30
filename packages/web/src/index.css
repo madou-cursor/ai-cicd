@@ -346,6 +346,14 @@ button:disabled {
   gap: 1rem;
 }
 
+.repository-item .status-badge {
+  margin-top: 0.35rem;
+}
+
+.repository-hint {
+  margin: 0.75rem 0 0;
+}
+
 @media (max-width: 900px) {
   .main {
     grid-template-columns: 1fr;

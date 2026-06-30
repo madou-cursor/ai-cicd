@@ -31,6 +31,25 @@ export interface RepoRef {
   startingRef?: string;
 }
 
+export interface RepositoryDefinition {
+  id: string;
+  name: string;
+  runtime: Runtime;
+  path?: string;
+  url?: string;
+  startingRef?: string;
+}
+
+export interface RepositoriesDocument {
+  repositories: RepositoryDefinition[];
+}
+
+export interface ResolvedRepository {
+  cwd: string;
+  repos?: RepoRef[];
+  repository: RepositoryDefinition;
+}
+
 export interface StageProfile {
   id: string;
   promptTemplate: string;
